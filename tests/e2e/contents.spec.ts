@@ -45,7 +45,7 @@ const contents = (page: Page) => page.getByRole("region", { name: "Contents" });
 test.describe("contents of a book", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/annotation-editor.html");
-    await expect(page.getByRole("group", { name: "What is it about?" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Contents" })).toBeVisible();
     await recordEvents(page);
     await page.getByRole("tab", { name: "Contents" }).click();
   });
@@ -64,8 +64,8 @@ test.describe("contents of a book", () => {
     // Two authoring levels by default. The stronger parent row and branch make
     // the relationship visible, and a child cannot gain another child.
     await expect(panel.locator(".toc__row--parent")).toContainText("Register");
-    await expect(panel.locator(".toc__tree .toc__tree")).toContainText("First entries");
-    await expect(panel.getByRole("button", { name: "Add a chapter inside" })).toBeDisabled();
+    await expect(panel.locator(".toc__tree .toc__tree").getByLabel(TITLE)).toHaveValue("First entries");
+    await expect(panel.getByRole("button", { name: "Add a chapter inside" })).toHaveCount(0);
 
     const [range] = await structures(page);
     expect(range).toMatchObject({
@@ -108,7 +108,7 @@ test.describe("contents of a book", () => {
     await expect(panel.getByRole("button", { name: "Add a chapter inside" })).toBeEnabled();
     await panel.getByRole("button", { name: "Add a chapter inside" }).click();
     await panel.getByLabel(TITLE).fill("Section");
-    await expect(panel.getByRole("button", { name: "Add a chapter inside" })).toBeDisabled();
+    await expect(panel.getByRole("button", { name: "Add a chapter inside" })).toHaveCount(0);
 
     const [part] = await structures(page);
     expect(part.items[1]).toMatchObject({
@@ -123,17 +123,19 @@ test.describe("contents of a book", () => {
     await panel.getByRole("button", { name: "Add chapter" }).click();
     await panel.getByLabel(TITLE).fill("Illustrations");
 
-    await expect(panel.getByRole("button", { name: "Previous page" })).toBeDisabled();
-    await panel.getByRole("button", { name: "Next page" }).click();
+    await expect(panel.getByRole("button", { name: "From: Use current page" })).toBeDisabled();
+    await page.getByRole("button", { name: "Next canvas" }).click();
     await expect.poll(() => canvasIndex(page)).toBe(1);
 
     const currentCanvasId = await canvasId(page);
-    await panel.getByRole("button", { name: "This page" }).click();
-    expect((await structures(page))[0].items[0].id).toBe(currentCanvasId);
+    await panel.getByRole("button", { name: "To: Use current page" }).click();
+    expect((await structures(page))[0].items.at(-1)!.id).toBe(currentCanvasId);
+    await panel.getByRole("button", { name: "From: Use current page" }).click();
+    expect((await structures(page))[0].items.map((item) => item.id)).toEqual([currentCanvasId]);
 
     await panel.getByRole("combobox", { name: "To", exact: true }).selectOption({ index: 2 });
     await expect.poll(() => canvasIndex(page)).toBe(2);
-    await panel.getByRole("button", { name: "Previous page" }).click();
+    await page.getByRole("button", { name: "Previous canvas" }).click();
     await expect.poll(() => canvasIndex(page)).toBe(1);
   });
 
@@ -214,20 +216,26 @@ test.describe("contents of a book", () => {
     await panel.getByLabel("Heading only, without pages of its own").check();
     // A heading on its own goes nowhere, which a Range may not do.
     await expect(panel.getByText("A heading needs chapters inside it.")).toBeVisible();
-    await expect(panel.getByRole("button", { name: "Save contents" })).toBeDisabled();
+    await panel.getByRole("button", { name: "Save contents" }).click();
+    await expect(panel.getByText("Fix the chapters marked in red before saving.")).toBeVisible();
+    expect(await events(page)).toEqual([]);
 
     await panel.getByRole("button", { name: "Add a chapter inside" }).click();
     await panel.getByLabel(TITLE).fill("Entries");
     const [heading] = await structures(page);
     expect(heading.items).toMatchObject([{ type: "Range", label: { en: ["Entries"] } }]);
-    await expect(panel.getByRole("button", { name: "Save contents" })).toBeEnabled();
+    await panel.getByRole("button", { name: "Save contents" }).click();
+    await expect(panel.getByRole("status")).toHaveText("Contents saved.");
   });
 
   test("will not save a chapter without a title", async ({ page }) => {
     const panel = contents(page);
     await panel.getByRole("button", { name: "Add chapter" }).click();
+    // A newly added chapter stays neutral until closed or saved.
+    await panel.getByRole("button", { name: "Save contents" }).click();
     await expect(panel.getByText("Give it a title.")).toBeVisible();
-    await expect(panel.getByRole("button", { name: "Save contents" })).toBeDisabled();
+    await expect(panel.getByText("Fix the chapters marked in red before saving.")).toBeVisible();
+    expect(await events(page)).toEqual([]);
   });
 
   test("opens the table of contents the host hands it, as saved", async ({ page }) => {
@@ -247,7 +255,7 @@ test.describe("contents of a book", () => {
     await expect(panel.getByLabel(TITLE)).toHaveValue("From the host");
     // A page the item does not have is flagged, and nothing is unsaved.
     await expect(panel.getByText("It points to a page or recording that is not in this item.")).toBeVisible();
-    await expect(panel.getByRole("button", { name: "Save contents" })).toBeDisabled();
+    await expect(panel.getByRole("button", { name: "Save contents" })).toHaveCount(0);
   });
 });
 

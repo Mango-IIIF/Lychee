@@ -33,8 +33,24 @@ const userAnnotations = (page: Page) =>
     ).getUserAnnotations(),
   );
 
+/* OpenSeadragon must open the image before drawing so image coordinates exist. */
+const waitForImageReady = async (page: Page) => {
+  await expect(page.locator(".a9s-osd-drawinglayer")).toBeAttached({ timeout: 30_000 });
+  await page.waitForFunction(
+    () =>
+      ((
+        document.querySelector("mango-annotation-editor") as HTMLElement & {
+          getContentSize(): { width: number } | null;
+        }
+      ).getContentSize()?.width ?? 0) > 0,
+    undefined,
+    { timeout: 30_000 },
+  );
+};
+
 /* Annotorious draws in click mode: click a corner, move, click the opposite corner. */
 const drawBox = async (page: Page) => {
+  await waitForImageReady(page);
   await page.getByRole("button", { name: "Draw a box" }).click();
   const stage = page.locator(".a9s-osd-drawinglayer");
   await expect(stage).toHaveClass(/drawing/);
@@ -47,25 +63,14 @@ const drawBox = async (page: Page) => {
 test.describe("image", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/annotation-editor.html");
-    await expect(page.getByRole("group", { name: "What is it about?" })).toBeVisible();
-    await expect(page.locator(".a9s-osd-drawinglayer")).toBeAttached({ timeout: 30_000 });
-    // Draw only once OpenSeadragon has opened the image: before that there are no image coordinates.
-    await page.waitForFunction(
-      () =>
-        ((
-          document.querySelector("mango-annotation-editor") as HTMLElement & {
-            getContentSize(): { width: number } | null;
-          }
-        ).getContentSize()?.width ?? 0) > 0,
-      undefined,
-      { timeout: 30_000 },
-    );
+    await expect(page.getByRole("button", { name: "Draw a box" })).toBeVisible();
   });
 
   test("draws an area and writes a bilingual note about it", async ({ page }) => {
     const errors = trackErrors(page);
     await drawBox(page);
-    await expect(page.getByText(/Area selected, \d+ × \d+ px/)).toBeVisible();
+    await expect(page.getByText("Area selected")).toBeVisible();
+    await expect(page.locator(".anno-target__meta")).toHaveText(/\d+ × \d+ px/);
 
     await page.getByRole("button", { name: "Add a note" }).click();
     await page.getByPlaceholder("A short title").fill("Station label");
@@ -101,23 +106,32 @@ test.describe("image", () => {
     expect(errors).toEqual([]);
   });
 
-  test("draws a second shape straight after the first", async ({ page }) => {
+  test("returns to select after drawing a shape, and redraws a second shape", async ({ page }) => {
+    await waitForImageReady(page);
     await page.getByRole("button", { name: "Rectangle" }).click();
-    const area = (await page.locator(".a9s-osd-drawinglayer").boundingBox())!;
+    const stage = page.locator(".a9s-osd-drawinglayer");
+    await expect(stage).toHaveClass(/drawing/);
+    const area = (await stage.boundingBox())!;
     const box = async (x: number, y: number, w: number, h: number) => {
       await page.mouse.click(area.x + area.width * x, area.y + area.height * y);
       await page.mouse.move(area.x + area.width * (x + w), area.y + area.height * (y + h), { steps: 6 });
       await page.mouse.click(area.x + area.width * (x + w), area.y + area.height * (y + h));
     };
     await box(0.2, 0.2, 0.1, 0.1);
-    const first = await page.getByText(/Area selected, \d+ × \d+ px/).textContent();
-    // The first shape is still selected; one press on empty image must start the next.
+    await expect(page.getByText("Area selected")).toBeVisible();
+    const first = await page.locator(".anno-target__meta").textContent();
+    // Finishing any drawn shape returns to the select tool so subsequent clicks don't start new shapes.
+    await expect(page.getByRole("button", { name: "Select and move" })).toHaveAttribute("aria-pressed", "true");
+    await expect(stage).not.toHaveClass(/\bdrawing\b/);
+
+    await page.getByRole("button", { name: "Redraw" }).click();
+    await expect(stage).toHaveClass(/\bdrawing\b/);
     await box(0.5, 0.5, 0.3, 0.3);
-    await expect(page.getByText(/Area selected, \d+ × \d+ px/)).not.toHaveText(first!);
+    await expect(page.locator(".anno-target__meta")).not.toHaveText(first!);
   });
 
   test("tags the whole image, edits and deletes it", async ({ page }) => {
-    await page.getByRole("button", { name: "This image" }).click();
+    await page.getByRole("button", { name: "Annotate whole image" }).click();
     await page.getByRole("button", { name: "Tag" }).click();
     await page.getByPlaceholder("Separate with commas").fill("police, register");
     await page.getByRole("button", { name: "Save annotation" }).click();
@@ -144,14 +158,19 @@ test.describe("image", () => {
   });
 
   test("offers an area or the whole image, not the whole item", async ({ page }) => {
-    const scope = page.getByRole("group", { name: "What is it about?" });
-    await expect(scope.getByRole("button")).toHaveText(["An area", "This image"]);
+    const start = page.locator(".anno-start");
+    await expect(start.getByRole("button")).toHaveText(["Draw a box", "Annotate whole image"]);
+    await expect(start).not.toContainText("Whole item");
   });
 
-  test("asks for a shape before saving an area annotation", async ({ page }) => {
-    await page.getByRole("button", { name: "Highlight" }).click();
-    await page.getByRole("button", { name: "Save annotation" }).click();
-    await expect(page.getByRole("alert")).toHaveText(/Draw or select a shape/);
+  test("waits for a shape or whole image before showing the annotation form", async ({ page }) => {
+    const intents = page.getByRole("group", { name: "What would you like to do?" });
+    await expect(intents).toHaveCount(0);
+    await page.getByRole("button", { name: "Annotate whole image" }).click();
+    await expect(intents).toBeVisible();
+    await page.getByRole("button", { name: "Switch to an area" }).click();
+    await expect(intents).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Draw a box" })).toBeVisible();
   });
 
   test("identifies with Wikidata", async ({ page }) => {
@@ -160,7 +179,7 @@ test.describe("image", () => {
         json: { search: [{ id: "Q213154", label: "Aberystwyth", description: "town in Ceredigion, Wales" }] },
       }),
     );
-    await page.getByRole("button", { name: "This image" }).click();
+    await page.getByRole("button", { name: "Annotate whole image" }).click();
     await page.getByRole("button", { name: "Identify" }).click();
     await page.getByRole("searchbox", { name: "Search Wikidata" }).fill("Aberystwyth");
     await page.getByRole("button", { name: /Aberystwyth Q213154/ }).click();
@@ -175,6 +194,7 @@ test.describe("image", () => {
   });
 
   test("offers the smart tools", async ({ page }) => {
+    await expect(page.locator(".a9s-osd-drawinglayer")).toBeAttached({ timeout: 30_000 });
     await page.getByRole("button", { name: "Smart tools" }).click();
     await expect(page.locator(".a9s-osd-drawinglayer")).toHaveClass(/intelligent-scissors/);
     await page.getByRole("button", { name: "Edge Snap" }).click();
@@ -212,7 +232,7 @@ test.describe("image", () => {
   });
 
   test("downloads an AnnotationPage and tells the host", async ({ page }) => {
-    await page.getByRole("button", { name: "This image" }).click();
+    await page.getByRole("button", { name: "Annotate whole image" }).click();
     await page.getByRole("button", { name: "Highlight" }).click();
     await page.getByRole("button", { name: "Save annotation" }).click();
 
