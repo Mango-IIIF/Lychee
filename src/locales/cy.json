@@ -95,11 +95,6 @@
         "overlap": "Mae'r bennod hon yn dechrau cyn i'r un uwch ei phen orffen."
       }
     },
-    "scope": {
-      "label": "Am beth mae o?",
-      "region": "Ardal",
-      "canvas": "Y ddelwedd hon"
-    },
     "region": {
       "drawing": "Cliciwch ar y ddelwedd i ddechrau, ac eto i orffen.",
       "selected": "Ardal wedi'i dewis, {w} × {h} px"

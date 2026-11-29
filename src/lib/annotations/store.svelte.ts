@@ -19,6 +19,11 @@ export class AnnotationStore {
   modifiedExistingIds = $state.raw<string[]>([]);
   /** Ids of manifest/host annotations deleted during this session. */
   deletedExistingIds = $state.raw<string[]>([]);
+  /**
+   * Original version timestamps (`modified ?? created`) recorded when existing
+   * annotations were loaded, keyed by annotation id, for optimistic concurrency.
+   */
+  existingVersions = $state.raw<Record<string, string>>({});
   /** The table of contents the user is writing. */
   sections = $state.raw<Section[]>([]);
   /** The table of contents as it was opened or last saved. */
@@ -34,6 +39,37 @@ export class AnnotationStore {
     this.savedSections = sections;
     this.initialSections = sections;
     this.sectionsLoaded = true;
+  }
+
+  /** Records `modified ?? created` timestamps for loaded existing annotations. */
+  recordExistingVersions(annotations: readonly Annotation[]): void {
+    let changed = false;
+    const next = { ...this.existingVersions };
+    for (const annotation of annotations) {
+      if (annotation.id in next) continue;
+      const version =
+        (typeof annotation.modified === 'string' && annotation.modified.trim()) ||
+        (typeof annotation.created === 'string' && annotation.created.trim()) ||
+        '';
+      if (version) {
+        next[annotation.id] = version;
+        changed = true;
+      }
+    }
+    if (changed) this.existingVersions = next;
+  }
+
+  /** Merges explicit `expectedModified` timestamps (e.g. when restoring a changeset). */
+  setExpectedModified(versions: Record<string, string>): void {
+    const next = { ...this.existingVersions };
+    let changed = false;
+    for (const [id, timestamp] of Object.entries(versions)) {
+      if (typeof timestamp === 'string' && timestamp.trim()) {
+        next[id] = timestamp.trim();
+        changed = true;
+      }
+    }
+    if (changed) this.existingVersions = next;
   }
 
   markExistingModified(id: string): void {

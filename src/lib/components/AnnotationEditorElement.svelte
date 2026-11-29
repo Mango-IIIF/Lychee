@@ -154,6 +154,11 @@
     );
   }
 
+  /** Restores a previously exported changeset (e.g. after a rejected form submit). */
+  export function setChangeset(changeset: Partial<AnnotationChangeset>): void {
+    editor?.setChangeset(changeset);
+  }
+
   /** True when the sidebar form or table of contents has edits not yet applied/saved. */
   export function hasUnsavedDraft(): boolean {
     return editor?.hasUnsavedDraft() ?? false;

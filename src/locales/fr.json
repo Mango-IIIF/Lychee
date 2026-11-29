@@ -95,11 +95,6 @@
         "overlap": "Ce chapitre commence avant la fin du précédent."
       }
     },
-    "scope": {
-      "label": "De quoi s'agit-il ?",
-      "region": "Une zone",
-      "canvas": "Cette image"
-    },
     "region": {
       "drawing": "Cliquez sur l'image pour commencer, puis à nouveau pour terminer.",
       "selected": "Zone sélectionnée, {w} × {h} px"

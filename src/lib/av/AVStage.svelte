@@ -28,6 +28,8 @@
     language?: string;
     /** The player's own Chapters tab. Off where the editor's Contents tab has the chapters. */
     chapters?: boolean;
+    /** Show the audio player's cover artwork above the transport bar. Defaults to true. */
+    showAudioArtwork?: boolean;
   }
 
   let {
@@ -36,6 +38,7 @@
     playback = $bindable({ time: 0, duration: 0, ready: false, playing: false, error: false }),
     language = 'en',
     chapters = true,
+    showAudioArtwork = true,
   }: Props = $props();
 
   let canvases = $derived(canvasesOf(manifest));
@@ -56,6 +59,7 @@
   let config: AVPlayerConfig = $derived({
     panels: { transcript: hasTranscript, chapters, annotations: false, metadata: false, supplementalFiles: false },
     controls: { playbackRate: true, pictureInPicture: true, download: false },
+    audioArt: { show: showAudioArtwork },
     activePanel: hasTranscript ? 'transcript' : chapters ? 'chapters' : 'none',
     preferredLanguages: [language, 'none'],
     strings: {

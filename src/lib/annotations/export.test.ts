@@ -96,4 +96,33 @@ describe("buildChangeset", () => {
     expect(withToc.structuresChanged).toBe(true);
     expect(withToc.structures).toEqual(structures);
   });
+
+  it("includes expectedModified only for updated and deleted ids that have a base timestamp", () => {
+    const result = buildChangeset({
+      manifestId: "https://example.org/manifest/1",
+      userAnnotations: [make("urn:uuid:new-1"), make("https://example.org/anno/42")],
+      modifiedExistingIds: ["https://example.org/anno/42"],
+      deletedExistingIds: ["https://example.org/anno/9"],
+      expectedModified: {
+        "https://example.org/anno/42": "2026-04-01T10:00:00Z",
+        "https://example.org/anno/9": "2026-03-15T08:30:00Z",
+        "https://example.org/anno/untouched": "2026-01-01T00:00:00Z",
+      },
+    });
+    expect(result.expectedModified).toEqual({
+      "https://example.org/anno/42": "2026-04-01T10:00:00Z",
+      "https://example.org/anno/9": "2026-03-15T08:30:00Z",
+    });
+
+    const withoutMatch = buildChangeset({
+      manifestId: "https://example.org/manifest/1",
+      userAnnotations: [make("urn:uuid:new-1")],
+      modifiedExistingIds: [],
+      deletedExistingIds: [],
+      expectedModified: {
+        "https://example.org/anno/untouched": "2026-01-01T00:00:00Z",
+      },
+    });
+    expect(withoutMatch.expectedModified).toBeUndefined();
+  });
 });

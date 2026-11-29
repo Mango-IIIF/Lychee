@@ -16,6 +16,8 @@
    */
   interface Props {
     theme?: string;
+    showHeader?: boolean;
+    showFullscreen?: boolean;
     root?: HTMLDivElement | null;
     title?: Snippet;
     actions?: Snippet;
@@ -24,6 +26,8 @@
 
   let {
     theme = 'dark',
+    showHeader = true,
+    showFullscreen = true,
     root = $bindable(null),
     title = undefined,
     actions = undefined,
@@ -77,43 +81,50 @@
 
 <div
   class="viewer viewer--annotation-editor"
+  class:viewer--no-header={!showHeader}
   class:viewer--fullscreen-fallback={isFullscreenFallback}
   data-theme={resolvedTheme}
   aria-live="polite"
   bind:this={root}
 >
-  <div class="viewer__top-row">
-    <div class="viewer__top-title">
-      {@render title?.()}
-    </div>
+  {#if showHeader}
+    <div class="viewer__top-row" class:viewer__top-row--no-title={!title}>
+      {#if title}
+        <div class="viewer__top-title">
+          {@render title()}
+        </div>
+      {/if}
 
-    <div class="viewer__top-actions">
-      {@render actions?.()}
+      <div class="viewer__top-actions">
+        {@render actions?.()}
 
-      <button
-        type="button"
-        class="viewer__fullscreen-btn viewer__fullscreen-btn--labelled"
-        onclick={() => fullscreen.toggle()}
-        aria-label={isFullscreen
-          ? $t('viewer.stage.controls.closeFullscreen')
-          : $t('viewer.stage.controls.enterFullscreen')}
-        title={isFullscreen
-          ? $t('viewer.stage.controls.closeFullscreen')
-          : $t('viewer.stage.controls.enterFullscreen')}
-      >
-        {#if isFullscreen}
-          <Shrink aria-hidden="true" />
-        {:else}
-          <Expand aria-hidden="true" />
+        {#if showFullscreen}
+          <button
+            type="button"
+            class="viewer__fullscreen-btn viewer__fullscreen-btn--labelled"
+            onclick={() => fullscreen.toggle()}
+            aria-label={isFullscreen
+              ? $t('viewer.stage.controls.closeFullscreen')
+              : $t('viewer.stage.controls.enterFullscreen')}
+            title={isFullscreen
+              ? $t('viewer.stage.controls.closeFullscreen')
+              : $t('viewer.stage.controls.enterFullscreen')}
+          >
+            {#if isFullscreen}
+              <Shrink aria-hidden="true" />
+            {:else}
+              <Expand aria-hidden="true" />
+            {/if}
+            <span>
+              {isFullscreen
+                ? $t('viewer.stage.controls.closeFullscreen')
+                : $t('viewer.stage.controls.fullscreen')}
+            </span>
+          </button>
         {/if}
-        <span>
-          {isFullscreen
-            ? $t('viewer.stage.controls.closeFullscreen')
-            : $t('viewer.stage.controls.fullscreen')}
-        </span>
-      </button>
+      </div>
     </div>
-  </div>
+  {/if}
 
   <div class="editor-shell__body">
     {@render children?.()}
@@ -142,6 +153,7 @@
     justify-content: flex-end;
     flex: 0 0 auto;
     gap: 8px;
+    margin-left: auto;
   }
 
   .viewer__fullscreen-btn {
@@ -237,6 +249,12 @@
     padding-bottom: 0;
   }
 
+  .viewer--no-header {
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+    padding-top: 0;
+  }
+
   .viewer > .viewer__top-row {
     padding-inline: 16px;
   }
@@ -283,7 +301,7 @@
   }
 
   @container mango-viewer (max-width: 1024px) {
-    .viewer {
+    .viewer:not(.viewer--no-header) {
       min-height: 0;
       max-height: 100%;
       height: 100%;
@@ -297,18 +315,36 @@
 
   @container mango-viewer (max-width: 700px) {
     /*
-     * The editor carries a wide export action. The top row is nowrap with
-     * non-shrinking actions, so on a phone the title collapsed to nothing and
-     * the button sat on top of it. Give the actions their own line instead.
+     * Keep header actions on one compact row so they never wrap down into the
+     * stage or crowd the floating drawing toolbar. Fullscreen collapses to its
+     * icon button, matching Mango's responsive header.
      */
-    .viewer__top-row {
-      flex-wrap: wrap;
-      row-gap: 8px;
+    .viewer > .viewer__top-row {
+      padding-inline: 12px;
+      gap: 8px;
     }
 
-    .viewer__top-actions {
+    .viewer__fullscreen-btn--labelled {
+      width: 30px;
+      min-width: 30px;
+      padding-inline: 0;
+    }
+
+    .viewer__fullscreen-btn--labelled span {
+      display: none;
+    }
+  }
+
+  @container mango-viewer (max-width: 480px) {
+    .viewer__top-row:not(.viewer__top-row--no-title) {
+      flex-wrap: wrap;
+      row-gap: 6px;
+    }
+
+    .viewer__top-row:not(.viewer__top-row--no-title) .viewer__top-actions {
       flex: 1 0 100%;
-      justify-content: flex-start;
+      justify-content: flex-end;
+      margin-left: 0;
     }
   }
 </style>

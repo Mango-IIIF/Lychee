@@ -104,6 +104,12 @@ export type AnnotationChangeset = {
   updated: Annotation[];
   /** Identifiers of existing annotations deleted during this session. */
   deleted: string[];
+  /**
+   * Base version timestamps (`modified ?? created`) of updated/deleted existing
+   * annotations at the time they were loaded, keyed by annotation id. Hosts can
+   * compare these against stored timestamps to detect stale edits (409 Conflict).
+   */
+  expectedModified?: Record<string, string>;
   /** Saved table of contents Ranges, included when changed during this session. */
   structures?: Range[];
   /** True when the saved table of contents differs from what was loaded. */
@@ -117,6 +123,8 @@ export type BuildChangesetOptions = {
   userAnnotations: readonly Annotation[];
   modifiedExistingIds: readonly string[];
   deletedExistingIds: readonly string[];
+  /** Original `modified ?? created` timestamps keyed by existing annotation id. */
+  expectedModified?: Readonly<Record<string, string>>;
   structures?: readonly Range[];
   structuresChanged?: boolean;
 };
@@ -126,6 +134,7 @@ export const buildChangeset = ({
   userAnnotations,
   modifiedExistingIds,
   deletedExistingIds,
+  expectedModified,
   structures,
   structuresChanged = false,
 }: BuildChangesetOptions): AnnotationChangeset => {
@@ -138,12 +147,22 @@ export const buildChangeset = ({
     else created.push(clean as Annotation);
   }
   const deleted = [...new Set(deletedExistingIds)];
+  const scopedExpected: Record<string, string> = {};
+  if (expectedModified) {
+    for (const id of [...updated.map((a) => a.id), ...deleted]) {
+      const value = expectedModified[id];
+      if (typeof value === 'string' && value.trim()) {
+        scopedExpected[id] = value.trim();
+      }
+    }
+  }
   const hasChanges = created.length > 0 || updated.length > 0 || deleted.length > 0 || structuresChanged;
   return {
     manifestId,
     created,
     updated,
     deleted,
+    ...(Object.keys(scopedExpected).length > 0 ? { expectedModified: scopedExpected } : {}),
     ...(structuresChanged && structures ? { structures: [...structures] } : {}),
     structuresChanged,
     hasChanges,

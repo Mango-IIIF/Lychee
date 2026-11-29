@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { tick, untrack, type Component } from 'svelte';
   import {
     AnnotationSidebar,
     MOTIVATION_OF,
@@ -47,6 +47,7 @@
     normaliseViewerConfig,
     parseViewerConfig,
     type ViewerCoreInstance,
+    type ViewerHeaderProps,
     type ViewerPlugin,
   } from '@mango-iiif/iiif-viewer/core';
   import pkg from '../../../package.json';
@@ -107,6 +108,10 @@
 
   let { manifestId = $bindable(''), config = undefined, plugins = [], eventTarget = null }: Props = $props();
 
+  const HeaderComponent = ViewerHeader as Component<
+    ViewerHeaderProps & { showBrand?: boolean; showTitle?: boolean }
+  >;
+
   let normalisedConfig: AnnotateConfig = $derived(
     normaliseViewerConfig(
       parseViewerConfig(config, (error) => {
@@ -115,6 +120,18 @@
     ) as AnnotateConfig,
   );
   let options = $derived(normalisedConfig.annotations ?? {});
+  let showHeaderBar = $derived(
+    normalisedConfig.showHeader !== false && normalisedConfig.header?.visible !== false,
+  );
+  let showHeaderBrand = $derived(normalisedConfig.header?.showBrand !== false);
+  let showHeaderTitle = $derived(normalisedConfig.header?.showTitle !== false);
+  let showHeaderFullscreen = $derived(normalisedConfig.header?.showFullscreen !== false);
+  let showHeaderActions = $derived(
+    options.showExport !== false || normalisedConfig.showSettings !== false || showHeaderFullscreen,
+  );
+  let hasHeader = $derived(
+    showHeaderBar && (showHeaderBrand || showHeaderTitle || showHeaderActions),
+  );
   let policy = $derived(resolveAnnotationPolicy(options));
   let languages = $derived(normaliseAuthoringLanguages(options.languages, normalisedConfig.language ?? 'en'));
   let providers = $derived(providersFor(options));
@@ -168,7 +185,12 @@
     if (!json) return;
     const controller = new AbortController();
     loadExistingAnnotations(json, controller.signal, sources).then((annotations) => {
-      if (!controller.signal.aborted) target.existing = annotations;
+      if (controller.signal.aborted) return;
+      target.recordExistingVersions(annotations);
+      const hidden = new Set([...target.modifiedExistingIds, ...target.deletedExistingIds]);
+      target.existing = hidden.size
+        ? annotations.filter((annotation) => !hidden.has(annotation.id))
+        : annotations;
     });
     return () => controller.abort();
   });
@@ -726,7 +748,10 @@
   const timeLabel = (annotation: Annotation) => {
     const range = timeRange(annotation.target);
     if (!range) return $t('annotate.scope.short.manifest');
-    return formatTime(range.start) + (range.end != null ? ` – ${formatTime(range.end)}` : '');
+    return (
+      formatTime(range.start, { padHours: true }) +
+      (range.end != null ? ` – ${formatTime(range.end, { padHours: true })}` : '')
+    );
   };
 
   /*
@@ -894,6 +919,7 @@
       userAnnotations,
       modifiedExistingIds: store.modifiedExistingIds,
       deletedExistingIds: store.deletedExistingIds,
+      expectedModified: store.existingVersions,
       structures: savedStructures,
       structuresChanged,
     }),
@@ -1006,6 +1032,60 @@
     return changeset;
   }
 
+  let pendingChangeset: Partial<AnnotationChangeset> | null = null;
+
+  const applyChangeset = (input: Partial<AnnotationChangeset>): void => {
+    store.clear();
+    resetForm();
+    const created = Array.isArray(input.created) ? input.created : [];
+    const updated = Array.isArray(input.updated) ? input.updated : [];
+    const deleted = Array.isArray(input.deleted) ? input.deleted : [];
+    created.forEach(importAnnotation);
+    for (const annotation of updated) {
+      importAnnotation(annotation);
+      store.markExistingModified(annotation.id);
+    }
+    for (const id of deleted) {
+      if (typeof id === 'string' && id) store.markExistingDeleted(id);
+    }
+    const hidden = new Set([...store.modifiedExistingIds, ...store.deletedExistingIds]);
+    if (hidden.size > 0) {
+      store.existing = store.existing.filter((annotation) => !hidden.has(annotation.id));
+    }
+    if (input.expectedModified && typeof input.expectedModified === 'object') {
+      store.setExpectedModified(input.expectedModified);
+    }
+    if (input.structuresChanged && Array.isArray(input.structures)) {
+      if (!store.sectionsLoaded && manifest) {
+        store.setSections(readStructures(manifest.structures));
+      }
+      const restored = readStructures(input.structures);
+      store.sections = restored;
+      store.savedSections = restored;
+      editingChapter = null;
+      contentsStatus = '';
+    }
+  };
+
+  $effect(() => {
+    if (!manifest || !pendingChangeset) return;
+    const next = pendingChangeset;
+    pendingChangeset = null;
+    untrack(() => applyChangeset(next));
+  });
+
+  /**
+   * Restores a previously exported changeset (`created`, `updated`, `deleted`,
+   * `expectedModified`, and optional `structures`), e.g. after a rejected form submit.
+   */
+  export function setChangeset(input: Partial<AnnotationChangeset>): void {
+    if (!manifest) {
+      pendingChangeset = input;
+      return;
+    }
+    applyChangeset(input);
+  }
+
   /** True when the sidebar annotation form or table of contents has uncommitted edits. */
   export function hasUnsavedDraft(): boolean {
     return hasContent(draft, languages) || contentsDirty;
@@ -1052,21 +1132,30 @@
   }
 </script>
 
-<EditorShell {theme} bind:root>
-  {#snippet title()}
-    <ViewerHeader
-      {manifestId}
-      {manifestEntry}
-      brand={$t('about.brand')}
-      buttonTitle={$t('about.buttonTitle')}
-      buttonLabel={$t('about.buttonLabel')}
-      aboutTitle={$t('about.title')}
-      aboutDescription={$t('about.description')}
-      aboutVersion={pkg.version}
-      aboutHomepage={pkg.homepage}
-      aboutVisitLabel={$t('about.visit')}
-    />
-  {/snippet}
+{#snippet headerTitle()}
+  <HeaderComponent
+    {manifestId}
+    {manifestEntry}
+    showBrand={showHeaderBrand}
+    showTitle={showHeaderTitle}
+    brand={$t('about.brand')}
+    buttonTitle={$t('about.buttonTitle')}
+    buttonLabel={$t('about.buttonLabel')}
+    aboutTitle={$t('about.title')}
+    aboutDescription={$t('about.description')}
+    aboutVersion={pkg.version}
+    aboutHomepage={pkg.homepage}
+    aboutVisitLabel={$t('about.visit')}
+  />
+{/snippet}
+
+<EditorShell
+  {theme}
+  showHeader={hasHeader}
+  showFullscreen={showHeaderFullscreen}
+  title={showHeaderBrand || showHeaderTitle ? headerTitle : undefined}
+  bind:root
+>
 
   {#snippet actions()}
     {#if options.showExport !== false}
@@ -1120,6 +1209,7 @@
           {manifest}
           language={normalisedConfig.language}
           chapters={!contentsEnabled}
+          showAudioArtwork={normalisedConfig.av?.showAudioArtwork !== false}
         />
       {:else if manifestEntry?.error}
         <p class="annotation-editor__status" role="alert">{$t('annotate.loadError')}</p>

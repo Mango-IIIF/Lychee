@@ -322,7 +322,7 @@ test.describe("audio", () => {
       target: { selector: { type: "FragmentSelector", value: "t=30,45.5" } },
     });
     await expect(page.locator(".annotation-list__card").filter({ hasText: "My father worked" })).toContainText(
-      "0:30 – 0:45",
+      "00:00:30 – 00:00:45",
     );
   });
 
@@ -366,5 +366,39 @@ test.describe("audio", () => {
     const cards = page.locator(".annotation-list__card");
     expect(await cards.count()).toBeGreaterThan(1);
     await expect(cards.filter({ hasText: "The chapel was full." })).toContainText("Yours");
+  });
+
+  test("restores a changeset with setChangeset()", async ({ page }) => {
+    await page.getByLabel("Start", { exact: true }).fill("15");
+    await page.getByRole("button", { name: "Transcribe" }).click();
+    await page.getByPlaceholder("Type it exactly as you hear or see it").fill("Restored line.");
+    await page.getByRole("button", { name: "Save annotation" }).click();
+
+    const exported = await page.evaluate(() => {
+      const el = document.querySelector("mango-annotation-editor") as HTMLElement & {
+        getChangeset: () => Record<string, unknown>;
+      };
+      return el.getChangeset();
+    });
+
+    await page.reload();
+    await expect(page.getByLabel("Start", { exact: true })).toBeVisible();
+
+    await page.evaluate((cs) => {
+      const el = document.querySelector("mango-annotation-editor") as HTMLElement & {
+        setChangeset: (input: Record<string, unknown>) => void;
+      };
+      el.setChangeset(cs);
+    }, exported);
+
+    await expect(page.locator(".annotation-list__card").filter({ hasText: "Restored line." })).toBeVisible();
+    const roundTripped = await page.evaluate(() => {
+      const el = document.querySelector("mango-annotation-editor") as HTMLElement & {
+        getChangeset: () => { created: Array<{ id: string }>; hasChanges: boolean };
+      };
+      return el.getChangeset();
+    });
+    expect(roundTripped.hasChanges).toBe(true);
+    expect(roundTripped.created).toHaveLength(1);
   });
 });
