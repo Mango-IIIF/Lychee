@@ -44,6 +44,8 @@
     existingAnnotations?: Annotation[];
     /** Manifest annotation ids the current user may select to edit on the image. */
     editableExistingIds?: string[];
+    /** Manifest annotation ids waiting for a moderator, drawn in their own colour. */
+    pendingExistingIds?: string[];
     /** The shape the sidebar is about. */
     selectedRegionId?: string;
     tool?: Tool;
@@ -72,6 +74,7 @@
     annotatedCanvasIds = [],
     existingAnnotations = undefined,
     editableExistingIds = undefined,
+    pendingExistingIds = [],
     selectedRegionId,
     tool = $bindable('select'),
     canvasId = $bindable(null),
@@ -195,6 +198,10 @@
 
   $effect(() => {
     controller?.setAnnotated(annotatedIds);
+  });
+
+  $effect(() => {
+    controller?.setPending(pendingExistingIds);
   });
 
   $effect(() => {

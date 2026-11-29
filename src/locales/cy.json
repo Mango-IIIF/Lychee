@@ -161,6 +161,10 @@
           "image": "Bydd anodiadau ar y ddelwedd a'r eitem hon yn ymddangos yma.",
           "av": "Bydd anodiadau ar y recordiad hwn yn ymddangos yma."
         }
+      },
+      "status": {
+        "draft": "Yn aros am gymedroli",
+        "rejected": "Wedi'i wrthod"
       }
     },
     "table": {

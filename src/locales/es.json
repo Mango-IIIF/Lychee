@@ -161,6 +161,10 @@
           "image": "Las anotaciones sobre esta imagen y este elemento aparecerán aquí.",
           "av": "Las anotaciones sobre esta grabación aparecerán aquí."
         }
+      },
+      "status": {
+        "draft": "Pendiente de moderación",
+        "rejected": "Rechazada"
       }
     },
     "table": {

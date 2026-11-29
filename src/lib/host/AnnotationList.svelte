@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import type { ModerationStatus } from '../annotations/status';
+
   export interface AnnotationListItem {
     id: string;
     eyebrow: string;
@@ -14,6 +16,8 @@
     editable: boolean;
     /** Whether the current user is permitted to delete this annotation. */
     deletable: boolean;
+    /** The host's moderation state: waiting for a moderator, or turned down. None once published. */
+    status?: ModerationStatus;
   }
 </script>
 
@@ -95,6 +99,11 @@
             {/if}
           {:else if item.by}
             <span class="annotation-list__by">{item.by}</span>
+          {/if}
+          {#if item.status}
+            <span class="annotation-list__status annotation-list__status--{item.status}"
+              >{$t(`annotate.list.status.${item.status}`)}</span
+            >
           {/if}
         </span>
         {#if item.title}<strong>{item.title}</strong>{/if}
@@ -212,6 +221,21 @@
 
   .annotation-list__by {
     font-weight: 500;
+  }
+
+  /* Moderation state: a waiting annotation in the pending shape colour, a rejected one in red. */
+  .annotation-list__status {
+    padding: 1px 6px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+  }
+
+  .annotation-list__status--draft {
+    color: var(--anno-pending, #a855f7);
+  }
+
+  .annotation-list__status--rejected {
+    color: var(--anno-rejected, #dc2626);
   }
 
   .annotation-list__by::before {

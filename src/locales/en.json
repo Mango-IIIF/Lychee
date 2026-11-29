@@ -161,6 +161,10 @@
           "image": "Annotations on this image and item will appear here.",
           "av": "Annotations on this recording will appear here."
         }
+      },
+      "status": {
+        "draft": "Awaiting moderation",
+        "rejected": "Rejected"
       }
     },
     "table": {

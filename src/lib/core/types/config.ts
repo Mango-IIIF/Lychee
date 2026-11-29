@@ -92,6 +92,14 @@ export type AnnotateConfig = ViewerConfig & {
      * `'all'` (default) or `'own'` (only annotations belonging to `userId`).
      */
     visibility?: AnnotationVisibility;
+    /**
+     * Further AnnotationPages to load as existing annotations, beside the
+     * manifest's own: for example the host's page of the user's annotations
+     * still waiting for a moderator, so the editor can open the public manifest.
+     * Merged by id; where a page here and the manifest have the same annotation,
+     * this copy is used. A page that fails to load is skipped.
+     */
+    sources?: string[];
     /** Show the W3C JSON of the annotation being written. Default false. */
     showJson?: boolean;
     /** HTTP(S) id for exported AnnotationPages; drafts get none. */

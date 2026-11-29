@@ -57,6 +57,7 @@
   import { needsNames, withFetchedNames } from '../authorities/names';
   import { loadExistingAnnotations } from '../annotations/load';
   import { resolveAnnotationPolicy } from '../annotations/permissions';
+  import { moderationStatusOf } from '../annotations/status';
   import {
     buildChangeset,
     exportAnnotationPage,
@@ -163,9 +164,10 @@
   $effect(() => {
     const json = manifest;
     const target = store;
+    const sources = options.sources ?? [];
     if (!json) return;
     const controller = new AbortController();
-    loadExistingAnnotations(json, controller.signal).then((annotations) => {
+    loadExistingAnnotations(json, controller.signal, sources).then((annotations) => {
       if (!controller.signal.aborted) target.existing = annotations;
     });
     return () => controller.abort();
@@ -737,6 +739,10 @@
   let editableExistingIds = $derived(
     visibleExisting.filter((annotation) => policy.canEdit(annotation, false)).map((annotation) => annotation.id),
   );
+  /** The host's annotations waiting for a moderator: their shapes are drawn in their own colour. */
+  let pendingExistingIds = $derived(
+    visibleExisting.filter((annotation) => moderationStatusOf(annotation) === 'draft').map((annotation) => annotation.id),
+  );
 
   const hasSelector = (annotation: Annotation) =>
     typeof annotation.target === 'object' && 'selector' in annotation.target && Boolean(annotation.target.selector);
@@ -773,6 +779,8 @@
         mine: policy.isMine(annotation, isRecord),
         editable: policy.canEdit(annotation, isRecord),
         deletable: policy.canDelete(annotation, isRecord),
+        // Once changed here, the editor's own unsaved state applies; the next load shows the host's decision.
+        status: isRecord ? undefined : (moderationStatusOf(annotation) ?? undefined),
         locate:
           kind !== 'image' ? 'jump' : (record ? record.regionId : hasSelector(annotation)) ? 'show' : undefined,
       } satisfies AnnotationListItem;
@@ -1094,6 +1102,7 @@
           annotatedCanvasIds={store.records.flatMap((r) => (r.canvasId ? [r.canvasId] : []))}
           existingAnnotations={visibleExisting}
           {editableExistingIds}
+          {pendingExistingIds}
           selectedRegionId={shapeId}
           onselect={onShapeSelect}
           onregioncreate={onRegionCreate}

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadExistingAnnotations } from "./load";
 
 const canvas = "https://example.org/canvas/audio";
@@ -68,5 +68,62 @@ describe("loadExistingAnnotations", () => {
       "https://example.org/transcript/3",
       "note",
     ]);
+  });
+});
+
+describe("loadExistingAnnotations with further sources", () => {
+  const note = (id: string, value: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    type: "Annotation",
+    motivation: "commenting",
+    body: { type: "TextualBody", value },
+    target: canvas,
+    ...extra,
+  });
+  const PUBLIC = "https://example.org/item/1/annotations";
+  const EDITOR = "https://example.org/node/1/annotate/annotations";
+
+  /** Serves AnnotationPages by URL; anything else is a 404. */
+  const serve = (pages: Record<string, unknown>) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url in pages
+          ? new Response(JSON.stringify(pages[url]), { status: 200 })
+          : new Response("Not found", { status: 404 }),
+      ),
+    );
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("adds the sources' annotations to the manifest's, merged by id, with the source's copy", async () => {
+    serve({
+      [PUBLIC]: { type: "AnnotationPage", items: [note("published", "Public copy")] },
+      [EDITOR]: {
+        type: "AnnotationPage",
+        items: [
+          note("published", "Editor copy"),
+          note("waiting", "Mine", { "schema:creativeWorkStatus": "Draft" }),
+        ],
+      },
+    });
+    const annotations = await loadExistingAnnotations(
+      manifest([{ id: PUBLIC, type: "AnnotationPage" }]),
+      undefined,
+      [EDITOR],
+    );
+    expect(annotations.map((a) => a.id).sort()).toEqual(["published", "waiting"]);
+    const published = annotations.find((a) => a.id === "published") as unknown as { body: { value: string } };
+    expect(published.body.value).toBe("Editor copy");
+  });
+
+  it("skips a source that fails to load", async () => {
+    serve({ [PUBLIC]: { type: "AnnotationPage", items: [note("published", "Public copy")] } });
+    const annotations = await loadExistingAnnotations(
+      manifest([{ id: PUBLIC, type: "AnnotationPage" }]),
+      undefined,
+      ["https://example.org/missing"],
+    );
+    expect(annotations.map((a) => a.id)).toEqual(["published"]);
   });
 });

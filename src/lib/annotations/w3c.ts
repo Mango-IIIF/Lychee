@@ -17,6 +17,7 @@ import {
   type ImageTarget,
   type Scope,
 } from '@mango-iiif/annotation';
+import { withoutModerationStatus } from './status';
 
 export { scaleTarget, toImageAnnotation, type ImageTarget };
 
@@ -75,7 +76,8 @@ export const toW3C = (record: UserRecord, region: Region | undefined, ctx: Expor
   } else {
     target = { id: ctx.manifestId, type: 'Manifest' };
   }
-  return { ...record.annotation, id: record.id, type: 'Annotation', target } as Annotation;
+  // The moderation state is the host's to decide, so it is never sent back.
+  return withoutModerationStatus({ ...record.annotation, id: record.id, type: 'Annotation', target }) as Annotation;
 };
 
 /**

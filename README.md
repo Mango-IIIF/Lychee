@@ -102,6 +102,7 @@ editor.config = {
     userName: undefined, // optional display name written as creator.name on new annotations
     permissions: undefined, // { edit?: 'all' | 'own' | 'none', delete?: 'all' | 'own' | 'none', editUnattributed?: boolean }
     visibility: "all", // 'all' (default) or 'own' (only show the signed-in user's annotations in sidebar and canvas)
+    sources: [], // further AnnotationPages to load beside the manifest's (e.g. the host's page of the user's annotations awaiting moderation); merged by id, these copies win
     showJson: false, // show the W3C JSON being written
     pageId: undefined, // HTTP(S) id for exported AnnotationPages
     export: ["annotations", "structures"], // what the download and exportToHost() may hand over

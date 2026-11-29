@@ -34,6 +34,7 @@
        * ?edit=all|own|none       override edit permission scope (e.g. ?edit=all for admin/owner)
        * ?delete=all|own|none     override delete permission scope (defaults to ?edit)
        * ?visibility=all|own      'own' hides other users' annotations in sidebar and canvas
+       * ?sources=<url>[,<url>]   further AnnotationPages to load beside the manifest's
        */
       const params = new URLSearchParams(location.search);
       const manifest = params.get('manifest') ?? new URL('manifests/constabulary.json', location.href).href;
@@ -43,6 +44,7 @@
       const edit = params.get('edit');
       const del = params.get('delete');
       const visibility = params.get('visibility');
+      const sources = (params.get('sources') ?? '').split(',').filter(Boolean);
       const validScope = (v) => ['all', 'own', 'none'].includes(v);
       const permissions =
         validScope(edit) || validScope(del)
@@ -61,6 +63,7 @@
         ...(userName ? { userName } : {}),
         ...(permissions ? { permissions } : {}),
         ...(visibility === 'all' || visibility === 'own' ? { visibility } : {}),
+        ...(sources.length ? { sources } : {}),
       };
 
       // AI suggestions and GeoNames need the demo's API server (`npm run dev` with a .env).

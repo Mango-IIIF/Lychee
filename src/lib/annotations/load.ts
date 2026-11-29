@@ -38,29 +38,37 @@ const annotationsOf = (page: Json): Annotation[] => {
   return isTranscriptPage(items) ? [] : items.filter((item) => !isTimedTextFile(item));
 };
 
+/** An AnnotationPage from its URL, or null if it cannot be loaded. */
+const fetchPage = async (url: string, signal?: AbortSignal): Promise<Json | null> => {
+  try {
+    const response = await fetch(url, { signal });
+    return response.ok ? ((await response.json()) as Json) : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
- * The manifest's own annotations: embedded pages as they are, referenced pages
- * fetched. A page that fails to load is skipped, not fatal — the editor is
- * still usable without the source's annotations. Transcripts (WebVTT files
- * and pages of transcript cues) are left out.
+ * The manifest's own annotations, and those of any further `sources` (URLs of
+ * AnnotationPages): embedded pages as they are, referenced pages fetched. A page
+ * that fails to load is skipped, not fatal — the editor is still usable without
+ * the source's annotations. Annotations are merged by id, and the `sources`
+ * come first, so their copy wins: a host's private page (with the user's
+ * annotations waiting for a moderator) over the public one. Transcripts (WebVTT
+ * files and pages of transcript cues) are left out.
  */
 export const loadExistingAnnotations = async (
   manifest: unknown,
   signal?: AbortSignal,
+  sources: readonly string[] = [],
 ): Promise<Annotation[]> => {
-  const pages = await Promise.all(
-    annotationPageRefs(manifest).map(async (ref) => {
-      if (ref && typeof ref === 'object' && itemsOf(ref as Json).length) return ref as Json;
-      const url = idOf(ref);
-      if (!url) return null;
-      try {
-        const response = await fetch(url, { signal });
-        return response.ok ? ((await response.json()) as Json) : null;
-      } catch {
-        return null;
-      }
-    }),
-  );
+  const manifestPages = annotationPageRefs(manifest).map((ref) => {
+    if (ref && typeof ref === 'object' && itemsOf(ref as Json).length) return Promise.resolve(ref as Json);
+    const url = idOf(ref);
+    return url ? fetchPage(url, signal) : Promise.resolve(null);
+  });
+  const extraPages = sources.filter((url) => typeof url === 'string' && url).map((url) => fetchPage(url, signal));
+  const pages = await Promise.all([...extraPages, ...manifestPages]);
   const seen = new Set<string>();
   return pages
     .flatMap((page) => (page ? annotationsOf(page) : []))

@@ -161,6 +161,10 @@
           "image": "Les annotations sur cette image et cet élément apparaîtront ici.",
           "av": "Les annotations sur cet enregistrement apparaîtront ici."
         }
+      },
+      "status": {
+        "draft": "En attente de modération",
+        "rejected": "Refusée"
       }
     },
     "table": {

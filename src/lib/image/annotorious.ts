@@ -61,6 +61,8 @@ export const COLOURS = {
   existing: '#94a3b8',
   /** Manifest annotations the current user may view but not edit. */
   readonly: '#64748b',
+  /** Manifest annotations the host marks as waiting for a moderator (`schema:creativeWorkStatus: "Draft"`). */
+  pending: '#a855f7',
 } as const;
 
 type SamPlugin = ReturnType<
@@ -74,6 +76,7 @@ export class ImageAnnotatorController {
   private tool: Tool = 'select';
   private existingIds = new Set<string>();
   private editableExistingIds = new Set<string>();
+  private pendingIds = new Set<string>();
   private annotatedIds = new Set<string>();
   private sam: SamPlugin | undefined;
   private samRequested = false;
@@ -88,7 +91,11 @@ export class ImageAnnotatorController {
   private style = (annotation: ImageAnnotation): DrawingStyle => {
     if (this.existingIds.has(annotation.id)) {
       const editable = this.editableExistingIds.has(annotation.id);
-      const colour = editable ? COLOURS.existing : COLOURS.readonly;
+      const colour = this.pendingIds.has(annotation.id)
+        ? COLOURS.pending
+        : editable
+          ? COLOURS.existing
+          : COLOURS.readonly;
       return {
         stroke: colour,
         strokeWidth: editable ? 2 : 1.5,
@@ -192,6 +199,12 @@ export class ImageAnnotatorController {
     this.existingIds.add(existing.id);
     this.editableExistingIds.add(existing.id);
     if (!this.anno.state.store.getAnnotation(existing.id)) this.anno.addAnnotation(existing);
+  }
+
+  /** Manifest shapes waiting for a moderator draw in their own colour. */
+  setPending(ids: Iterable<string>): void {
+    this.pendingIds = new Set(ids);
+    this.anno.setStyle(this.style);
   }
 
   /** Shapes with annotations draw in a different colour. */

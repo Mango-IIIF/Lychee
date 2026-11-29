@@ -180,4 +180,33 @@ describe('resolveAnnotationPolicy', () => {
     expect(policy.edit).toBe('own');
     expect(policy.delete).toBe('own');
   });
+
+  describe('moderation state', () => {
+    const status = (id: string, value: string) =>
+      ({ ...makeAnnotation(id, { id: JANE, type: 'Person' }), 'schema:creativeWorkStatus': value }) as Annotation;
+
+    it('makes a rejected annotation read-only, even for an admin', () => {
+      const policy = resolveAnnotationPolicy({ userId: ADMIN, permissions: { edit: 'all', delete: 'all' } });
+      const rejected = status('a-rejected', 'Rejected');
+
+      expect(policy.canEdit(rejected, false)).toBe(false);
+      expect(policy.canDelete(rejected, false)).toBe(false);
+      // Still shown, and still the creator's.
+      expect(policy.isVisible(rejected, false)).toBe(true);
+      expect(resolveAnnotationPolicy({ userId: JANE }).isMine(rejected, false)).toBe(true);
+    });
+
+    it('leaves a draft as editable as a published annotation', () => {
+      const policy = resolveAnnotationPolicy({ userId: JANE, permissions: { edit: 'own', delete: 'own' } });
+      const draft = status('a-pending', 'Draft');
+
+      expect(policy.canEdit(draft, false)).toBe(true);
+      expect(policy.canDelete(draft, false)).toBe(true);
+    });
+
+    it('ignores the status on the user\'s own session records', () => {
+      const policy = resolveAnnotationPolicy({ userId: JANE });
+      expect(policy.canEdit(status('a-session', 'Rejected'), true)).toBe(true);
+    });
+  });
 });

@@ -54,6 +54,21 @@ describe('records → W3C', () => {
     expect(toW3C(record({ scope: 'manifest' }), undefined, ctx).target).toEqual({ id: MANIFEST, type: 'Manifest' });
   });
 
+  it("never sends the host's moderation state back", () => {
+    const pending = {
+      id: 'https://example.org/annotation/7',
+      type: 'Annotation',
+      motivation: 'commenting',
+      'schema:creativeWorkStatus': 'Draft',
+      body: { type: 'TextualBody', value: 'Waiting' },
+      target: { id: CANVAS, type: 'Canvas', partOf: { id: MANIFEST, type: 'Manifest' } },
+    } as unknown as Annotation;
+    const { record: adopted } = recordFromW3C(pending, ctx);
+    const out = toW3C(adopted, undefined, ctx) as unknown as Record<string, unknown>;
+    expect(out).not.toHaveProperty('schema:creativeWorkStatus');
+    expect(out.id).toBe('https://example.org/annotation/7');
+  });
+
   it('reads host annotations back as regions, canvases, times or the manifest', () => {
     const shaped = toW3C(record({ canvasId: CANVAS, regionId: 'shape-1' }), rectangle, ctx);
     const { record: imported, region } = recordFromW3C(shaped, ctx);

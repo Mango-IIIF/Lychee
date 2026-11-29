@@ -4,6 +4,7 @@ import type {
   AnnotationPermissions,
   AnnotationVisibility,
 } from '../core/types/config';
+import { moderationStatusOf } from './status';
 
 export interface PermissionOptions {
   userId?: string;
@@ -22,9 +23,9 @@ export interface ResolvedAnnotationPolicy {
   isMine(annotation: Annotation, isSessionRecord: boolean): boolean;
   /** True when the annotation should be shown in the sidebar and on the canvas. */
   isVisible(annotation: Annotation, isSessionRecord: boolean): boolean;
-  /** True when the current user may edit this annotation. */
+  /** True when the current user may edit this annotation. Never for one the host marks rejected. */
   canEdit(annotation: Annotation, isSessionRecord: boolean): boolean;
-  /** True when the current user may delete this annotation. */
+  /** True when the current user may delete this annotation. Never for one the host marks rejected. */
   canDelete(annotation: Annotation, isSessionRecord: boolean): boolean;
 }
 
@@ -51,6 +52,7 @@ const hasCreator = (annotation: Annotation): boolean => {
  * - With `permissions`: explicit role-based control (`delete` defaults to matching `edit`,
  *   and `editUnattributed` defaults to `false` so volunteers cannot edit unattributed manifest items).
  * - `visibility: 'own'` restricts both the sidebar list and image canvas to the current user's annotations.
+ * - An annotation the host marks rejected (`schema:creativeWorkStatus: "Rejected"`) is read-only for everyone.
  */
 export const resolveAnnotationPolicy = (
   options: PermissionOptions = {},
@@ -82,10 +84,15 @@ export const resolveAnnotationPolicy = (
     return isMine(annotation, isSessionRecord) || (editUnattributed && !hasCreator(annotation));
   };
 
+  /** The host's copy of a rejected annotation; the user's own unsaved changes are never rejected. */
+  const isRejected = (annotation: Annotation, isSessionRecord: boolean): boolean =>
+    !isSessionRecord && moderationStatusOf(annotation) === 'rejected';
+
   const canEdit = (annotation: Annotation, isSessionRecord: boolean): boolean =>
-    matchesScope(edit, annotation, isSessionRecord);
+    !isRejected(annotation, isSessionRecord) && matchesScope(edit, annotation, isSessionRecord);
 
   const canDelete = (annotation: Annotation, isSessionRecord: boolean): boolean => {
+    if (isRejected(annotation, isSessionRecord)) return false;
     if (deleteScope === undefined) return isSessionRecord;
     return matchesScope(deleteScope, annotation, isSessionRecord);
   };
