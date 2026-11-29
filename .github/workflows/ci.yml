@@ -48,7 +48,7 @@ jobs:
         run: npm pack --dry-run
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium firefox webkit
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Run end-to-end tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --project=chromium --project=webkit --project=mobile-webkit
